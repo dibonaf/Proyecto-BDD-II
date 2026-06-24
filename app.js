@@ -1,6 +1,8 @@
 const { MongoClient } = require('mongodb');
+const dotenv = require('dotenv');
+dotenv.config();
 
-const uri = "mongodb://localhost:27017"; 
+const uri = process.env.MONGODB_URI
 const client = new MongoClient(uri);
 
 const serversData = [
@@ -18,23 +20,28 @@ const incidentsData = [
   { _id: 501, log_id: 101, server_id: 1, status: "open", assigned_to: "operadores@mecon.gov.ar", actions: [{ date: new Date(), note: "Revisando estado del volumen." }] }
 ];
 
+const dbName = "syslog_tracker";
+const serversColl = "servers";
+const logsColl = "logs";
+const incidentsColl = "incidents";
+
 async function runMVP() {
     try {
         await client.connect();
         console.log("Conectado a MongoDB correctamente.");
-        const db = client.db('syslog_tracker');
+        const db = client.db(dbName);
 
-        await db.collection('servers').deleteMany({});
-        await db.collection('logs').deleteMany({});
-        await db.collection('incidents').deleteMany({});
-        await db.collection('servers').insertMany(serversData);
-        await db.collection('logs').insertMany(logsData);
-        await db.collection('incidents').insertMany(incidentsData);
+        await db.collection(serversColl).deleteMany({});
+        await db.collection(logsColl).deleteMany({});
+        await db.collection(incidentsColl).deleteMany({});
+        await db.collection(serversColl).insertMany(serversData);
+        await db.collection(logsColl).insertMany(logsData);
+        await db.collection(incidentsColl).insertMany(incidentsData);
 
         const pipelineIncidentes = [
-            { $lookup: { from: "servers", localField: "server_id", foreignField: "_id", as: "server_info" } },
+            { $lookup: { from: serversColl, localField: "server_id", foreignField: "_id", as: "server_info" } },
             { $unwind: "$server_info" },
-            { $lookup: { from: "logs", localField: "log_id", foreignField: "_id", as: "log_info" } },
+            { $lookup: { from: logsColl, localField: "log_id", foreignField: "_id", as: "log_info" } },
             { $unwind: "$log_info" },
             { $project: { _id: 0, Incidente: "$_id", Estado: "$status", Asignado: "$assigned_to", Servidor: "$server_info.hostname", Servicio: "$log_info.service", Error: "$log_info.details.status_code" } }
         ];
@@ -42,7 +49,7 @@ async function runMVP() {
         const pipelineErrores = [
             { $match: { type: "error" } },
             { $group: { _id: "$server_id", total_errores: { $sum: 1 }, servicios_afectados: { $addToSet: "$service" } } },
-            { $lookup: { from: "servers", localField: "_id", foreignField: "_id", as: "server_info" } },
+            { $lookup: { from: serversColl, localField: "_id", foreignField: "_id", as: "server_info" } },
             { $unwind: "$server_info" },
             { $sort: { total_errores: -1 } },
             { $project: { _id: 0, Servidor: "$server_info.hostname", Total_Alertas: "$total_errores", Servicios: "$servicios_afectados" } }
@@ -57,13 +64,13 @@ async function runMVP() {
         ];
 
         console.log("\n--- REPORTE DE INCIDENTES ---");
-        console.table(await db.collection('incidents').aggregate(pipelineIncidentes).toArray());
+        console.table(await db.collection(incidentsColl).aggregate(pipelineIncidentes).toArray());
 
         console.log("\n--- ALERTAS CRÍTICAS POR SERVIDOR ---");
-        console.table(await db.collection('logs').aggregate(pipelineErrores).toArray());
+        console.table(await db.collection(logsColl).aggregate(pipelineErrores).toArray());
 
         console.log("\n--- TOP TAGS DE INFRAESTRUCTURA ---");
-        console.table(await db.collection('logs').aggregate(pipelineTags).toArray());
+        console.table(await db.collection(logsColl).aggregate(pipelineTags).toArray());
 
     } catch (error) {
         console.error("Error:", error);
