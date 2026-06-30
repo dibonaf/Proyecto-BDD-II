@@ -2,7 +2,7 @@
 
 **Materia:** Bases de Datos 2 - UTN Avellaneda
 **Profesor:** Juan Pablo Sosa
-**Alumnos:** Juan Pablo Bianchi, Fabián DiBona, Thomas , Thiago Salaberry
+**Alumnos:** Juan Pablo Bianchi, Thomas Correa, Fabián DiBona, Thiago Salaberry
 
 ## 📌 ¿Qué hace el programa?
 
